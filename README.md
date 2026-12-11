@@ -18,11 +18,19 @@ Webanwendung zur Verwaltung mehrerer Veranstaltungen, Helferschichten und Abmeld
 ## Einrichtung
 
 1. Supabase-Projekt erstellen.
-2. Die Migration [`supabase/migrations/20261211084500_initial_schema.sql`](supabase/migrations/20261211084500_initial_schema.sql) im Supabase SQL Editor ausführen oder über Supabase CLI anwenden.
+2. Die Migrationen im Verzeichnis [`supabase/migrations/`](supabase/migrations/) in Dateinamen-Reihenfolge im Supabase SQL Editor ausführen oder über Supabase CLI anwenden.
 3. In Supabase einen Benutzer erstellen und dessen UUID in `public.administrators` eintragen.
 4. In [`js/config.js`](js/config.js) die Projekt-URL und den Publishable/Anon-Key eintragen.
 5. Supabase Auth erlaubte Redirect-/Website-URLs auf die GitHub-Pages-Produktionsadresse setzen.
 6. GitHub Pages für den Repository-Branch aktivieren.
+
+Für ein bereits eingerichtetes Projekt sind nur noch nicht angewendete Migrationen auszuführen.
+Die Migration [`20261211095000_delete_event.sql`](supabase/migrations/20261211095000_delete_event.sql)
+ergänzt das Löschen von Veranstaltungen.
+
+Beim Löschen wird eine Veranstaltung ausgeblendet und für neue Anmeldungen gesperrt. Tage, Schichten
+und bestehende Anmeldungen bleiben in der Datenbank erhalten; eine Wiederherstellung ist derzeit nur
+über die Datenbank möglich. Das Ausblenden ersetzt keine datenschutzgerechte endgültige Löschung.
 
 ## Lokale Vorschau
 

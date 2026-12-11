@@ -72,6 +72,7 @@
         <strong>Anmeldungen:</strong> ${registrationCount} · <strong>Freie Plätze:</strong> ${Math.max(0,capacity-registrationCount)}</p>
         <div class="button-row">
           <button type="button" id="edit-event">Veranstaltung bearbeiten</button>
+          <button type="button" id="delete-event" class="danger">Veranstaltung löschen</button>
           <button type="button" id="export-csv">CSV exportieren</button>
           <a class="button" target="_blank" href="${window.AppUtils.escapeHtml(publicUrl(event))}">Öffentliche Seite</a>
         </div>
@@ -109,6 +110,28 @@
       </section>`;
 
     document.querySelector("#edit-event").addEventListener("click", openEventEditor);
+    document.querySelector("#delete-event").addEventListener("click", async eventClick => {
+      const message = `Veranstaltung „${event.name}“ wirklich löschen?\n\n` +
+        `Sie wird aus der Übersicht entfernt und ist nicht mehr öffentlich erreichbar. ` +
+        `Veranstaltungstage, Schichten und ${registrationCount} bestehende Anmeldung(en) ` +
+        `bleiben in der Datenbank erhalten. Die Löschung kann nicht im Adminbereich rückgängig gemacht werden.`;
+      if (!confirm(message)) return;
+      const button = eventClick.currentTarget;
+      button.disabled = true;
+      try {
+        await rpc("admin_delete_event", { p_event_id:event.id });
+        if (selectedEvent === event.id) {
+          selectedEvent = null;
+          dashboard.innerHTML = "";
+        }
+        await loadEvents();
+        if (!events.length) dashboard.textContent = "Keine Veranstaltungen vorhanden.";
+      } catch (error) {
+        showError(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
     const qrContainer = document.querySelector("#qr-code");
     const qrStatus = document.querySelector("#qr-status");
     const qrDownload = document.querySelector("#download-qr");
