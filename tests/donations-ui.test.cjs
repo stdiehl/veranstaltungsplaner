@@ -138,6 +138,39 @@ test("days, day selectors and donations show earliest date first, including afte
   } finally {publicPage.window.close();adminPage.window.close();}
 });
 
+test("event creation explains reserved slugs, keeps inputs and allows retry with a new slug", async () => {
+  const created=[];
+  const dom=page("admin.html","https://example.test/admin.html",async (name,params) => {
+    if (name==="admin_upsert_event") {
+      if (params.p_slug==="reserved") return {data:null,error:{code:"23505",message:"duplicate key value violates unique constraint"}};
+      created.push({...event,slug:params.p_slug});
+      return {data:event.id,error:null};
+    }
+    return {data:name==="admin_list_events"?created:
+      name==="admin_get_event_details"?{event:created[0],days:[]}:[],error:null};
+  });
+  try {
+    const w=dom.window;
+    await w.eval(readFileSync(join(root,"js","admin.js"),"utf8"));
+    w.document.querySelector("#new-event").click();
+    const form=w.document.querySelector("#event-form");
+    form.elements.name.value="Sommerfest";
+    form.elements.slug.value="reserved";
+    form.dispatchEvent(new w.Event("submit",{cancelable:true}));
+    await waitFor(()=>w.document.querySelector("#event-error").textContent);
+    assert.match(w.document.querySelector("#event-error").textContent,/gelöschten Veranstaltung/);
+    assert.equal(w.document.querySelector("#event-dialog").open,true);
+    assert.equal(form.elements.name.value,"Sommerfest");
+    assert.equal(form.querySelector("[type=submit]").disabled,false);
+    form.elements.slug.value="sommerfest-2027";
+    form.dispatchEvent(new w.Event("submit",{cancelable:true}));
+    await waitFor(()=>!w.document.querySelector("#event-dialog").open);
+    assert.equal(created.length,1);
+    assert.equal(created[0].slug,"sommerfest-2027");
+    assert.equal(w.document.querySelector("#event-error").textContent,"");
+  } finally {dom.window.close();}
+});
+
 test("public donations are displayed, names escaped, and each pledge gets a donation-specific link", async () => {
   const calls = [];
   const dom = page("index.html","https://example.test/?event=markt",async (name,params) => {

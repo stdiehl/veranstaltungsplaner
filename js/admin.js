@@ -442,18 +442,24 @@
     form.elements.status.value = event.status;
     form.elements.active.checked = event.active;
     form.elements.registration_open.checked = event.registration_open;
+    document.querySelector("#event-error").textContent = "";
     document.querySelector("#event-dialog").showModal();
   }
 
   document.querySelector("#new-event").addEventListener("click", () => {
     document.querySelector("#event-form").reset();
     document.querySelector("#event-form").elements.id.value = "";
+    document.querySelector("#event-error").textContent = "";
     document.querySelector("#event-dialog").showModal();
   });
   document.querySelector("#event-close").addEventListener("click", () => document.querySelector("#event-dialog").close());
   document.querySelector("#event-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const button = event.currentTarget.querySelector("[type=submit]");
+    const errorNode = document.querySelector("#event-error");
+    errorNode.textContent = "";
+    button.disabled = true;
     try {
       const id = await rpc("admin_upsert_event",{
         p_id: form.get("id") || null,
@@ -467,7 +473,12 @@
       document.querySelector("#event-dialog").close();
       await loadEvents();
       await loadEvent(id);
-    } catch (error) { showError(error); }
+    } catch (error) {
+      const code = error.code === "23505" ? "EVENT_SLUG_EXISTS" : window.AppUtils.errorCode(error);
+      errorNode.textContent = window.AppUtils.errorText(code);
+    } finally {
+      button.disabled = false;
+    }
   });
 
   eventList.addEventListener("click", event => {

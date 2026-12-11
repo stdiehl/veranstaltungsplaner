@@ -29,11 +29,13 @@
       <h2>Veranstaltung</h2>
       <input type="hidden" name="id">
       <label>Name<input name="name" required maxlength="160"></label>
-      <label>URL-Kennung (Slug)<input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*"></label>
+      <label>URL-Kennung (Slug)<input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" aria-describedby="event-slug-hint"></label>
+      <p id="event-slug-hint">Die Kennung muss eindeutig sein. Auch gelöschte Veranstaltungen behalten ihre Kennung, damit alte Links und QR-Codes nicht auf eine andere Veranstaltung zeigen.</p>
       <label>Beschreibung<textarea name="description" maxlength="5000"></textarea></label>
       <label>Status<select name="status"><option value="draft">Entwurf</option><option value="published">Veröffentlicht</option><option value="archived">Archiviert</option></select></label>
       <label><input type="checkbox" name="active" checked> Aktiviert</label>
       <label><input type="checkbox" name="registration_open" checked> Anmeldungen geöffnet</label>
+      <p id="event-error" role="alert"></p>
       <button class="primary" type="submit">Speichern</button>
     </form>
   </dialog>

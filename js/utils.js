@@ -33,6 +33,7 @@ window.AppUtils = {
   errorText(code) {
     return {
       EVENT_NOT_FOUND: "Die Veranstaltung wurde nicht gefunden.",
+      EVENT_SLUG_EXISTS: "Diese URL-Kennung wird bereits von einer bestehenden oder gelöschten Veranstaltung verwendet. Bitte wähle eine andere Kennung, zum Beispiel mit Jahreszahl.",
       EVENT_NOT_PUBLISHED: "Diese Veranstaltung ist nicht veröffentlicht.",
       EVENT_NOT_ACTIVE: "Diese Veranstaltung ist deaktiviert.",
       REGISTRATION_CLOSED: "Anmeldungen sind für diese Veranstaltung oder Schicht geschlossen.",

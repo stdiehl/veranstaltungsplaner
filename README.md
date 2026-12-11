@@ -36,6 +36,10 @@ im Supabase SQL Editor ausführen, bevor die neue Frontend-Version veröffentlic
 
 ## Veranstaltungstage und Schichten bearbeiten
 
+URL-Kennungen von Veranstaltungen sind eindeutig und bleiben auch nach dem Löschen reserviert.
+Bei einer neuen Veranstaltung eine neue Kennung verwenden, beispielsweise `sommerfest-2027`.
+So führen alte QR-Codes und Links nicht unbeabsichtigt zu einer anderen Veranstaltung.
+
 In der Administration bei einem Tag **Tag bearbeiten** oder bei einer Schicht **Schicht bearbeiten**
 wählen. Datum und Bezeichnung eines Tages sowie Name, Zeiten, Kapazität, Sortierung und Freigaben
 einer Schicht können geändert werden. Schichten können auf einen anderen Tag derselben Veranstaltung
