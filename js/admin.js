@@ -77,7 +77,8 @@
         </div>
         <p><label>Ziel-URL<input readonly value="${window.AppUtils.escapeHtml(publicUrl(event))}"></label></p>
         <div id="qr-code" aria-label="QR-Code zur öffentlichen Veranstaltung"></div>
-        <button type="button" id="download-qr">QR-Code als PNG herunterladen</button>
+        <p id="qr-status" role="status"></p>
+        <button type="button" id="download-qr" disabled>QR-Code als PNG herunterladen</button>
       </section>
       <section class="admin-section">
         <h2>Anmeldungen</h2>
@@ -108,19 +109,45 @@
       </section>`;
 
     document.querySelector("#edit-event").addEventListener("click", openEventEditor);
-    if (window.QRCode) {
-      const targetUrl = publicUrl(event);
-      QRCode.toCanvas(document.createElement("canvas"), targetUrl, { width: 320, margin: 2 }, (error, canvas) => {
-        if (!error) {
-          document.querySelector("#qr-code").appendChild(canvas);
-          document.querySelector("#download-qr").addEventListener("click", () => {
-            const link = document.createElement("a");
-            link.download = `qr-${event.slug}.png`;
-            link.href = canvas.toDataURL("image/png");
-            link.click();
-          });
+    const qrContainer = document.querySelector("#qr-code");
+    const qrStatus = document.querySelector("#qr-status");
+    const qrDownload = document.querySelector("#download-qr");
+    if (typeof window.qrcode !== "function") {
+      qrStatus.textContent = "Die QR-Code-Bibliothek konnte nicht geladen werden. Bitte lade die Seite erneut.";
+    } else {
+      try {
+        const code = window.qrcode(0, "M");
+        code.addData(publicUrl(event));
+        code.make();
+        const modules = code.getModuleCount();
+        const scale = Math.max(1, Math.ceil(512 / (modules + 8)));
+        const canvas = document.createElement("canvas");
+        canvas.width = (modules + 8) * scale;
+        canvas.height = canvas.width;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Canvas ist nicht verfügbar.");
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = "#000";
+        for (let row = 0; row < modules; row++) {
+          for (let col = 0; col < modules; col++) {
+            if (code.isDark(row, col)) context.fillRect((col + 4) * scale, (row + 4) * scale, scale, scale);
+          }
         }
-      });
+        canvas.style.maxWidth = "320px";
+        canvas.style.width = "100%";
+        qrContainer.appendChild(canvas);
+        qrDownload.disabled = false;
+        qrDownload.addEventListener("click", () => {
+          const link = document.createElement("a");
+          link.download = `qr-${event.slug}.png`;
+          link.href = canvas.toDataURL("image/png");
+          link.click();
+        });
+      } catch (error) {
+        console.error("QR-Code konnte nicht erstellt werden:", error);
+        qrStatus.textContent = "Der QR-Code konnte nicht erstellt werden.";
+      }
     }
     document.querySelector("#export-csv").addEventListener("click", () => exportCsv(registrations, event));
     document.querySelector("#add-day").addEventListener("click", async () => {
