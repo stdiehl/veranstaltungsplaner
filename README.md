@@ -14,6 +14,8 @@ Webanwendung zur Verwaltung mehrerer Veranstaltungen, Helferschichten und Abmeld
 - Verwaltung von Veranstaltungen, Tagen, Schichten und Anmeldungen
 - CSV-Export mit UTF-8-BOM und Excel-Schutz
 - QR-Codes für öffentliche Veranstaltungslinks
+- Spendenangebote je Tag mit Beschreibung, benötigter Stückzahl und Abgabezeitfenster
+- Einzelne Spendenzusagen mit öffentlichen Spendernamen und persönlichen Abmeldelinks
 
 ## Einrichtung
 
@@ -27,6 +29,40 @@ Webanwendung zur Verwaltung mehrerer Veranstaltungen, Helferschichten und Abmeld
 Für ein bereits eingerichtetes Projekt sind nur noch nicht angewendete Migrationen auszuführen.
 Die Migration [`20261211095000_delete_event.sql`](supabase/migrations/20261211095000_delete_event.sql)
 ergänzt das Löschen von Veranstaltungen.
+
+Die Migration [`20261211124500_donations.sql`](supabase/migrations/20261211124500_donations.sql)
+ergänzt die Spendenliste. Bei einem bestehenden Projekt den vollständigen Inhalt dieser neuen Datei
+im Supabase SQL Editor ausführen, bevor die neue Frontend-Version veröffentlicht wird.
+
+## Spendenliste
+
+In der Administration unter einem Veranstaltungstag **Spendenangebot hinzufügen** wählen.
+Im Eingabefenster Bedarf (z. B. „Kuchen“), Beschreibung, benötigte Anzahl und Abgabezeitfenster eingeben.
+Angebote können bearbeitet und unabhängig von den Schichten für weitere Zusagen gesperrt werden.
+
+Öffentlich werden die Angebote neben den Schichten des jeweiligen Tages angezeigt. Jede Zusage zählt
+genau eine Spende. Spender geben Vorname, Nachname und ihre Spende (z. B. „Apfelkuchen“) an.
+Eine Person kann mehrere einzelne Zusagen mit unterschiedlichen Kuchen abgeben. Für jede Zusage
+wird ein eigener Abmeldelink angezeigt. Die Anzahl der Zusagen darf den Bedarf nicht überschreiten.
+
+Spendenzusagen können vom Administrator oder mit dem persönlichen Link gelöscht werden.
+Ein Angebot mit bestehenden Zusagen kann nicht gelöscht, aber für neue Zusagen geschlossen werden.
+Eine Anmeldesperre oder das Ausblenden der Veranstaltung verhindert keine Abmeldung.
+Das Löschen einer Veranstaltung blendet auch deren Spendenangebote aus, ohne Zusagen zu löschen.
+Spendenangebote sind unabhängig von Helferschichten; der bestehende Helfer-CSV-Export enthält keine Spenden.
+
+## Tests
+
+Mit Node.js (mindestens Version 20) ausführen:
+
+```powershell
+npm ci
+npm test
+```
+
+Die Tests prüfen Spenden-RPCs in einer lokalen PostgreSQL-kompatiblen PGlite-Datenbank und die
+öffentlichen/Admin-Oberflächen mit simulierten Supabase-Antworten. Es werden keine Produktivdaten verwendet.
+Für eine echte Parallelitätsprüfung mit mehreren Datenbankverbindungen ist weiterhin ein Supabase-Staging-Projekt nötig.
 
 Beim Löschen wird eine Veranstaltung ausgeblendet und für neue Anmeldungen gesperrt. Tage, Schichten
 und bestehende Anmeldungen bleiben in der Datenbank erhalten; eine Wiederherstellung ist derzeit nur

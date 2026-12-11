@@ -5,9 +5,12 @@
   const form = document.querySelector("#registration-form");
   const supabase = window.AppSupabase;
   let selectedShift = null;
+  let selectedDonation = null;
   let eventData = null;
+  let donations = [];
 
   function showError(message) {
+    status.hidden = false;
     status.textContent = message;
     status.className = "notice error";
   }
@@ -24,12 +27,21 @@
   }
 
   try {
-    const { data, error } = await supabase.client.rpc("get_public_event", { p_slug: slug });
-    if (error) throw error;
-    eventData = data;
+    await loadEvent();
     renderEvent();
   } catch (error) {
     showError(window.AppUtils.errorText(window.AppUtils.errorCode(error)));
+  }
+
+  async function loadEvent() {
+    const [eventResult, donationResult] = await Promise.all([
+      supabase.client.rpc("get_public_event", { p_slug: slug }),
+      supabase.client.rpc("get_public_donations", { p_slug: slug })
+    ]);
+    if (eventResult.error) throw eventResult.error;
+    if (donationResult.error) throw donationResult.error;
+    eventData = eventResult.data;
+    donations = donationResult.data;
   }
 
   function renderEvent() {
@@ -47,6 +59,11 @@
           <div class="shift-grid">
             ${day.shifts.map(shift => renderShift(shift)).join("")}
           </div>
+          ${donations.some(donation => donation.event_day_id === day.id) ? `
+            <h3>Spenden gesucht</h3>
+            <div class="shift-grid">
+              ${donations.filter(donation => donation.event_day_id === day.id).map(renderDonation).join("")}
+            </div>` : ""}
         </section>
       `).join("")}`;
   }
@@ -78,31 +95,57 @@
       </article>`;
   }
 
+  function renderDonation(donation) {
+    const remaining = Math.max(0, donation.capacity - donation.count);
+    const open = eventData.event.registration_open && donation.registration_open;
+    const canRegister = open && remaining > 0;
+    const statusClass = !open ? "closed" : remaining === 0 ? "full" : "free";
+    const statusText = !open ? "Zusagen geschlossen" : remaining === 0 ? "Alle Spenden zugesagt" : `${remaining} Spende(n) fehlen noch`;
+    return `
+      <article class="shift-card">
+        <h3>${window.AppUtils.escapeHtml(donation.name)}</h3>
+        <p>${window.AppUtils.escapeHtml(donation.description)}</p>
+        <p>Abgabe: ${window.AppUtils.formatTime(donation.start_time)}–${window.AppUtils.formatTime(donation.end_time)} Uhr</p>
+        <p><strong>${donation.count} / ${donation.capacity}</strong> Spenden zugesagt</p>
+        <p class="status ${statusClass}">${statusText}</p>
+        <div class="helpers"><strong>Spendenzusagen</strong>
+          ${donation.donors.length ? `<ul>${donation.donors.map(donor =>
+            `<li>${window.AppUtils.escapeHtml(donor.first_name)} ${window.AppUtils.escapeHtml(donor.last_name)}:
+            ${window.AppUtils.escapeHtml(donor.item_description)}</li>`).join("")}</ul>` : "<p>Noch keine Spenden zugesagt.</p>"}
+        </div>
+        <button type="button" data-donation-id="${donation.id}" ${canRegister ? "" : "disabled"}>Ich spende</button>
+      </article>`;
+  }
+
   eventNode.addEventListener("click", event => {
-    const button = event.target.closest("[data-shift-id]");
+    const button = event.target.closest("[data-shift-id], [data-donation-id]");
     if (!button) return;
+    selectedShift = null;
+    selectedDonation = null;
     const shiftId = button.dataset.shiftId;
-    for (const day of eventData.days) {
-      selectedShift = day.shifts.find(shift => shift.id === shiftId);
-      if (selectedShift) break;
+    if (button.dataset.donationId) {
+      selectedDonation = donations.find(donation => donation.id === button.dataset.donationId);
+    } else {
+      for (const day of eventData.days) {
+        selectedShift = day.shifts.find(shift => shift.id === shiftId);
+        if (selectedShift) break;
+      }
     }
+    const selection = selectedDonation || selectedShift;
+    if (!selection) { showError("Dieses Angebot ist nicht mehr verfügbar. Bitte lade die Seite erneut."); return; }
+    form.reset();
+    document.querySelector("#registration-error").textContent = "";
+    document.querySelector("#registration-title").textContent = selectedDonation ? "Ich spende" : "Ich helfe mit";
+    document.querySelector("#donation-item-label").hidden = !selectedDonation;
+    document.querySelector("#donation-quantity-hint").hidden = !selectedDonation;
+    form.elements.item_description.disabled = !selectedDonation;
+    form.elements.item_description.required = Boolean(selectedDonation);
     document.querySelector("#registration-shift").textContent =
-      `${selectedShift.name}, ${window.AppUtils.formatTime(selectedShift.start_time)}–${window.AppUtils.formatTime(selectedShift.end_time)} Uhr`;
+      `${selection.name}, ${window.AppUtils.formatTime(selection.start_time)}–${window.AppUtils.formatTime(selection.end_time)} Uhr`;
     dialog.showModal();
   });
 
   document.querySelector("#registration-close").addEventListener("click", () => dialog.close());
-
-  async function randomBytes(length) {
-    const bytes = crypto.getRandomValues(new Uint8Array(length));
-    return btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
-  }
-
-  async function sha256Hex(text) {
-    const data = new TextEncoder().encode(text);
-    const digest = await crypto.subtle.digest("SHA-256", data);
-    return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2,"0")).join("");
-  }
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -113,10 +156,19 @@
       const firstName = String(values.get("first_name")).trim();
       const lastName = String(values.get("last_name")).trim();
       if (!firstName || !lastName) throw new Error("INVALID_INPUT");
-      if (/[\\u0000-\\u001F]/.test(firstName + lastName)) throw new Error("INVALID_INPUT");
-      const token = await randomBytes(32);
-      const hash = await sha256Hex(token);
-      const { error } = await supabase.client.rpc("register_for_shift", {
+      const itemDescription = String(values.get("item_description") || "").trim();
+      if (selectedDonation && !itemDescription) throw new Error("INVALID_INPUT");
+      if (/[\u0000-\u001F\u007F]/.test(firstName + lastName + itemDescription)) throw new Error("INVALID_INPUT");
+      const token = window.AppUtils.createToken();
+      const hash = await window.AppUtils.tokenHash(token);
+      const donation = selectedDonation;
+      const { error } = await supabase.client.rpc(donation ? "register_donation" : "register_for_shift", donation ? {
+        p_request_id: donation.id,
+        p_first_name: firstName,
+        p_last_name: lastName,
+        p_item_description: itemDescription,
+        p_cancel_token_hash: hash
+      } : {
         p_shift_id: selectedShift.id,
         p_first_name: firstName,
         p_last_name: lastName,
@@ -125,17 +177,19 @@
       if (error) throw error;
       dialog.close();
       const cancelLink = new URL("./cancel.html", document.baseURI);
-      cancelLink.hash = `token=${token}`;
+      cancelLink.hash = `token=${token}${donation ? "&kind=donation" : ""}`;
       document.querySelector("#cancel-link").value = cancelLink.toString();
       document.querySelector("#success-text").textContent =
-        `Du wurdest erfolgreich für die Schicht ${selectedShift.name} eingetragen.`;
+        donation ? `Vielen Dank! Deine Spende „${itemDescription}“ für ${donation.name} wurde zugesagt.` :
+          `Du wurdest erfolgreich für die Schicht ${selectedShift.name} eingetragen.`;
       document.querySelector("#success-dialog").showModal();
       form.reset();
-      const { data } = await supabase.client.rpc("get_public_event", { p_slug: slug });
-      if (data) { eventData = data; renderEvent(); }
+      await loadEvent();
+      renderEvent();
     } catch (error) {
-      const code = error.message?.match(/([A-Z_]{4,})$/)?.[1] || "UNEXPECTED";
-      showError(window.AppUtils.errorText(code));
+      const message = window.AppUtils.errorText(window.AppUtils.errorCode(error));
+      document.querySelector("#registration-error").textContent = message;
+      showError(message);
     } finally {
       submit.disabled = false;
     }

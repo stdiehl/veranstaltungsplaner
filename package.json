@@ -1,0 +1,14 @@
+{
+  "name": "veranstaltungsplaner",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "jsdom": "^26.1.0"
+  }
+}

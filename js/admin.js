@@ -36,8 +36,8 @@
       eventList.innerHTML = events.map(event =>
         `<button type="button" data-event-id="${event.id}">${window.AppUtils.escapeHtml(event.name)}</button>`
       ).join("");
-      if (!selectedEvent && events.length) await loadEvent(events[0].id);
       status.hidden = true;
+      if (!selectedEvent && events.length) await loadEvent(events[0].id);
     } catch (error) { showError(error); }
   }
 
@@ -46,7 +46,9 @@
     try {
       const data = await rpc("admin_get_event_details", { p_event_id:id });
       const registrations = await rpc("admin_list_registrations", { p_event_id:id });
-      renderDashboard(data, registrations);
+      const donations = await rpc("admin_list_donations", { p_event_id:id });
+      renderDashboard(data, registrations, donations);
+      status.hidden = true;
     } catch (error) { showError(error); }
   }
 
@@ -56,12 +58,13 @@
     return url.toString();
   }
 
-  function renderDashboard(data, registrations) {
+  function renderDashboard(data, registrations, donations) {
     if (!data) { dashboard.innerHTML = "<p>Veranstaltung nicht gefunden.</p>"; return; }
     const event = data.event;
     const dayCount = data.days.length;
     const shiftCount = data.days.reduce((sum,day) => sum + day.shifts.length,0);
     const registrationCount = registrations.length;
+    const donationCount = donations.reduce((sum, donation) => sum + donation.pledges.length, 0);
     const capacity = data.days.reduce((sum,day) =>
       sum + day.shifts.reduce((shiftSum,shift) => shiftSum + shift.capacity,0),0);
     dashboard.innerHTML = `
@@ -70,6 +73,7 @@
         <p>${window.AppUtils.escapeHtml(event.description)}</p>
         <p><strong>Veranstaltungstage:</strong> ${dayCount} · <strong>Schichten:</strong> ${shiftCount} ·
         <strong>Anmeldungen:</strong> ${registrationCount} · <strong>Freie Plätze:</strong> ${Math.max(0,capacity-registrationCount)}</p>
+        <p><strong>Spenden zugesagt:</strong> ${donationCount}</p>
         <div class="button-row">
           <button type="button" id="edit-event">Veranstaltung bearbeiten</button>
           <button type="button" id="delete-event" class="danger">Veranstaltung löschen</button>
@@ -103,18 +107,118 @@
             <div class="button-row">
               <button type="button" class="add-shift" data-day-id="${day.id}">Schicht hinzufügen</button>
               <button type="button" class="generate-shifts" data-day-id="${day.id}">Schichten automatisch erzeugen</button>
+              <button type="button" class="add-donation" data-day-id="${day.id}">Spendenangebot hinzufügen</button>
             </div>
           </article>
         `).join("")}
         <button type="button" id="add-day">Veranstaltungstag hinzufügen</button>
+      </section>
+      <section class="admin-section">
+        <h2>Spendenliste</h2>
+        ${donations.length ? donations.map(donation => `
+          <article>
+            <h3>${window.AppUtils.escapeHtml(donation.name)}</h3>
+            <p>${window.AppUtils.escapeHtml(donation.description)}</p>
+            <p>${window.AppUtils.formatDate(donation.date)} · Abgabe:
+              ${window.AppUtils.formatTime(donation.start_time)}–${window.AppUtils.formatTime(donation.end_time)} Uhr</p>
+            <p>${donation.pledges.length} / ${donation.capacity} Spenden zugesagt ·
+              ${donation.registration_open ? "Zusagen geöffnet" : "Zusagen geschlossen"}</p>
+            <div class="button-row">
+              <button type="button" class="edit-donation" data-id="${donation.id}">Bearbeiten / sperren</button>
+              <button type="button" class="delete-donation" data-id="${donation.id}">Angebot löschen</button>
+            </div>
+            ${donation.pledges.length ? `<table><thead><tr><th>Spender</th><th>Spende</th><th>Aktion</th></tr></thead><tbody>
+              ${donation.pledges.map(pledge => `<tr>
+                <td>${window.AppUtils.escapeHtml(pledge.first_name)} ${window.AppUtils.escapeHtml(pledge.last_name)}</td>
+                <td>${window.AppUtils.escapeHtml(pledge.item_description)}</td>
+                <td><button type="button" class="delete-donation-pledge" data-id="${pledge.id}">Zusage löschen</button></td>
+              </tr>`).join("")}</tbody></table>` : "<p>Noch keine Spendenzusagen.</p>"}
+          </article>`).join("") : "<p>Noch keine Spendenangebote. Lege zunächst einen Veranstaltungstag an und füge dort ein Spendenangebot hinzu.</p>"}
       </section>`;
+
+    const donationDialog = document.querySelector("#donation-dialog");
+    const donationForm = document.querySelector("#donation-form");
+    const donationError = document.querySelector("#donation-error");
+    function openDonationEditor(dayId, donation) {
+      donationForm.reset();
+      donationError.textContent = "";
+      donationForm.elements.event_day_id.innerHTML = data.days.map(day =>
+        `<option value="${day.id}">${window.AppUtils.formatDate(day.date)}${day.label ? ` – ${window.AppUtils.escapeHtml(day.label)}` : ""}</option>`
+      ).join("");
+      donationForm.elements.event_day_id.value = dayId;
+      donationForm.elements.event_day_id.disabled = Boolean(donation);
+      donationForm.elements.donation_id.value = donation?.id || "";
+      if (donation) {
+        donationForm.elements.name.value = donation.name;
+        donationForm.elements.description.value = donation.description;
+        donationForm.elements.capacity.value = donation.capacity;
+        donationForm.elements.start_time.value = donation.start_time.slice(0,5);
+        donationForm.elements.end_time.value = donation.end_time.slice(0,5);
+        donationForm.elements.registration_open.checked = donation.registration_open;
+      }
+      donationDialog.showModal();
+    }
+    document.querySelector("#donation-close").onclick = () => donationDialog.close();
+    donationForm.onsubmit = async submitEvent => {
+      submitEvent.preventDefault();
+      const button = donationForm.querySelector("[type=submit]");
+      const start = donationForm.elements.start_time.value;
+      const end = donationForm.elements.end_time.value;
+      donationError.textContent = "";
+      if (end <= start) {
+        donationError.textContent = "Das Ende des Abgabezeitfensters muss nach dem Beginn liegen.";
+        return;
+      }
+      button.disabled = true;
+      try {
+        await rpc("admin_upsert_donation", {
+          p_id: donationForm.elements.donation_id.value || null,
+          p_day_id: donationForm.elements.event_day_id.value,
+          p_name: donationForm.elements.name.value.trim(),
+          p_description: donationForm.elements.description.value,
+          p_start: start, p_end: end,
+          p_capacity: Number(donationForm.elements.capacity.value),
+          p_registration_open: donationForm.elements.registration_open.checked
+        });
+        donationDialog.close();
+        await loadEvent(event.id);
+      } catch (error) {
+        donationError.textContent = window.AppUtils.errorText(window.AppUtils.errorCode(error));
+      } finally {
+        button.disabled = false;
+      }
+    };
+    dashboard.querySelectorAll(".add-donation").forEach(button => button.addEventListener("click", () => {
+      openDonationEditor(button.dataset.dayId);
+    }));
+    dashboard.querySelectorAll(".edit-donation").forEach(button => button.addEventListener("click", () => {
+      const donation = donations.find(item => item.id === button.dataset.id);
+      openDonationEditor(donation.event_day_id, donation);
+    }));
+    dashboard.querySelectorAll(".delete-donation, .delete-donation-pledge").forEach(button =>
+      button.addEventListener("click", async () => {
+        const pledge = button.classList.contains("delete-donation-pledge");
+        if (!confirm(pledge ? "Diese Spendenzusage wirklich löschen?" :
+          "Dieses Spendenangebot wirklich löschen? Angebote mit bestehenden Zusagen können nicht gelöscht werden.")) return;
+        button.disabled = true;
+        try {
+          await rpc(pledge ? "admin_delete_donation_pledge" : "admin_delete_donation", { p_id:button.dataset.id });
+          await loadEvent(event.id);
+        } catch (error) {
+          showError(error);
+        } finally {
+          button.disabled = false;
+        }
+      })
+    );
 
     document.querySelector("#edit-event").addEventListener("click", openEventEditor);
     document.querySelector("#delete-event").addEventListener("click", async eventClick => {
       const message = `Veranstaltung „${event.name}“ wirklich löschen?\n\n` +
         `Sie wird aus der Übersicht entfernt und ist nicht mehr öffentlich erreichbar. ` +
         `Veranstaltungstage, Schichten und ${registrationCount} bestehende Anmeldung(en) ` +
-        `bleiben in der Datenbank erhalten. Die Löschung kann nicht im Adminbereich rückgängig gemacht werden.`;
+        `sowie ${donationCount} Spendenzusage(n) bleiben in der Datenbank erhalten. ` +
+        `Die Löschung kann nicht im Adminbereich rückgängig gemacht werden.`;
       if (!confirm(message)) return;
       const button = eventClick.currentTarget;
       button.disabled = true;

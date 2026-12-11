@@ -19,7 +19,7 @@
   <dialog id="registration-dialog">
     <form id="registration-form" method="dialog">
       <button class="dialog-close" type="button" id="registration-close" aria-label="Schließen">×</button>
-      <h2>Ich helfe mit</h2>
+      <h2 id="registration-title">Ich helfe mit</h2>
       <p id="registration-shift"></p>
       <label>Vorname
         <input name="first_name" required maxlength="80" autocomplete="given-name">
@@ -27,9 +27,14 @@
       <label>Nachname
         <input name="last_name" required maxlength="80" autocomplete="family-name">
       </label>
-      <p class="privacy">Vor- und Nachname werden zusammen mit der Schicht öffentlich angezeigt. Mit dem Absenden bestätigst du dies.
+      <label id="donation-item-label" hidden>Was spendest du? (z. B. Apfelkuchen)
+        <input name="item_description" maxlength="160" disabled>
+      </label>
+      <p id="donation-quantity-hint" hidden>Eine Zusage entspricht einer Spende. Für einen weiteren Kuchen kannst du dich erneut eintragen.</p>
+      <p class="privacy">Vor- und Nachname werden zusammen mit der Schicht bzw. der Spendenzusage öffentlich angezeigt. Bei Spenden ist auch die Beschreibung deiner Spende sichtbar. Mit dem Absenden bestätigst du dies.
         <a href="./datenschutz.html" target="_blank">Datenschutzhinweise</a>
       </p>
+      <p id="registration-error" role="alert"></p>
       <button class="primary" type="submit">Verbindlich anmelden</button>
     </form>
   </dialog>

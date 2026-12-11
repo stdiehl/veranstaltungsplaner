@@ -1179,6 +1179,27 @@ Die Entwicklung soll in folgenden Phasen erfolgen:
 
 # 17. Allgemeine Entwicklungsanforderungen
 
+## Ergänzung: Sachspenden
+
+Neben Helferschichten werden pro Veranstaltungstag unabhängige Spendenangebote verwaltet.
+Ein Angebot hat eine Bezeichnung, Beschreibung, benötigte Stückzahl und ein Abgabezeitfenster am jeweiligen Tag.
+Die Administration bietet ein Eingabefenster zum Anlegen und Bearbeiten sowie eine separate Sperre für Zusagen.
+
+Eine Zusage zählt genau eine Spende und enthält Vorname, Nachname sowie die Beschreibung der gespendeten Sache,
+beispielsweise „Apfelkuchen“. Mehrere Zusagen derselben Person für unterschiedliche Kuchen sind erlaubt.
+Öffentlich sichtbar sind Bedarf, Zusagenanzahl, Abgabezeitfenster, Spendernamen und Spendenbeschreibungen.
+Kapazität und Veranstaltungssperren werden serverseitig geprüft; parallele Zusagen werden pro Angebot serialisiert.
+Die benötigte Anzahl darf bei Änderungen nicht unter die bestehende Zusagenanzahl sinken.
+
+Jede Zusage erhält einen eigenen kryptografischen Abmeldelink mit ausschließlich lokal übergebenem Token.
+Es wird nur der Token-Hash gespeichert. Abmeldungen erfolgen erst nach Bestätigung und bleiben auch
+nach einer Sperre oder einem Soft Delete der Veranstaltung möglich. Bestehende Helfer-Abmeldelinks bleiben gültig.
+Administratoren dürfen Zusagen löschen. Angebote mit Zusagen werden nicht gelöscht; sie können gesperrt werden.
+Beim Soft Delete einer Veranstaltung bleiben ihre Spendenangebote und Zusagen in der Datenbank erhalten.
+Alle neuen Tabellen haben RLS; öffentliche und administrative Zugriffe erfolgen ausschließlich über freigegebene RPCs.
+
+## Allgemeine Grundsätze
+
 Bei der Implementierung sind folgende Grundsätze einzuhalten:
 
 - Sauber strukturierter und kommentierter Code.
