@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#174f35">
+  <title>Helferliste</title>
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Helferliste Startseite">Helferliste</a>
+    <a class="admin-link" href="./admin.html">Administration</a>
+  </header>
+  <main class="container">
+    <div id="status" class="notice" role="status">Veranstaltung wird geladen…</div>
+    <section id="event" aria-live="polite"></section>
+  </main>
+  <dialog id="registration-dialog">
+    <form id="registration-form" method="dialog">
+      <button class="dialog-close" type="button" id="registration-close" aria-label="Schließen">×</button>
+      <h2>Ich helfe mit</h2>
+      <p id="registration-shift"></p>
+      <label>Vorname
+        <input name="first_name" required maxlength="80" autocomplete="given-name">
+      </label>
+      <label>Nachname
+        <input name="last_name" required maxlength="80" autocomplete="family-name">
+      </label>
+      <p class="privacy">Vor- und Nachname werden zusammen mit der Schicht öffentlich angezeigt. Mit dem Absenden bestätigst du dies.
+        <a href="./datenschutz.html" target="_blank">Datenschutzhinweise</a>
+      </p>
+      <button class="primary" type="submit">Verbindlich anmelden</button>
+    </form>
+  </dialog>
+  <dialog id="success-dialog">
+    <div>
+      <h2>Vielen Dank!</h2>
+      <p id="success-text"></p>
+      <p><strong>Dein persönlicher Abmeldelink</strong><br><small>Bewahre diesen Link vertraulich auf.</small></p>
+      <input id="cancel-link" readonly>
+      <div class="button-row">
+        <button id="copy-link" type="button">Link kopieren</button>
+        <button id="share-link" type="button">Teilen</button>
+      </div>
+      <button class="primary" id="success-close" type="button">Schließen</button>
+    </div>
+  </dialog>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.1"></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/supabase.js"></script>
+  <script src="./js/utils.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

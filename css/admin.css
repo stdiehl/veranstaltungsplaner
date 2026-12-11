@@ -1,0 +1,9 @@
+.admin-layout { min-height:calc(100vh - 64px); display:grid; grid-template-columns:280px 1fr; }
+.admin-layout aside { padding:1.2rem; background:white; border-right:1px solid var(--line); }
+.admin-layout section { padding:1.2rem; min-width:0; }
+#event-list { display:grid; gap:.4rem; margin-top:.8rem; }
+#event-list button { text-align:left; }
+.admin-section { background:white; border:1px solid var(--line); border-radius:.7rem; padding:1rem; margin:.8rem 0; }
+table { width:100%; border-collapse:collapse; }
+th,td { text-align:left; border-bottom:1px solid var(--line); padding:.55rem; }
+@media(max-width:760px){ .admin-layout{grid-template-columns:1fr}.admin-layout aside{border-right:0;border-bottom:1px solid var(--line)} table{display:block;overflow-x:auto} }

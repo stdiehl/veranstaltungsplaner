@@ -1,0 +1,253 @@
+(async () => {
+  const supabase = window.AppSupabase;
+  if (!supabase.configured) {
+    document.querySelector("#admin-status").textContent = "Supabase ist noch nicht konfiguriert.";
+    document.querySelector("#admin-status").className = "notice error";
+    return;
+  }
+  const session = await window.AdminAuth.requireAdmin();
+  if (!session) return;
+
+  const status = document.querySelector("#admin-status");
+  const eventList = document.querySelector("#event-list");
+  const dashboard = document.querySelector("#dashboard");
+  let events = [];
+  let selectedEvent = null;
+
+  document.querySelector("#logout").addEventListener("click", async () => {
+    await supabase.client.auth.signOut();
+    location.replace("./login.html");
+  });
+
+  async function rpc(name, params = {}) {
+    const { data, error } = await supabase.client.rpc(name, params);
+    if (error) throw error;
+    return data;
+  }
+  function showError(error) {
+    status.hidden = false;
+    status.className = "notice error";
+    status.textContent = window.AppUtils.errorText(window.AppUtils.errorCode(error));
+  }
+
+  async function loadEvents() {
+    try {
+      events = await rpc("admin_list_events");
+      eventList.innerHTML = events.map(event =>
+        `<button type="button" data-event-id="${event.id}">${window.AppUtils.escapeHtml(event.name)}</button>`
+      ).join("");
+      if (!selectedEvent && events.length) await loadEvent(events[0].id);
+      status.hidden = true;
+    } catch (error) { showError(error); }
+  }
+
+  async function loadEvent(id) {
+    selectedEvent = id;
+    try {
+      const data = await rpc("admin_get_event_details", { p_event_id:id });
+      const registrations = await rpc("admin_list_registrations", { p_event_id:id });
+      renderDashboard(data, registrations);
+    } catch (error) { showError(error); }
+  }
+
+  function publicUrl(event) {
+    const url = new URL("./", document.baseURI);
+    url.searchParams.set("event", event.slug);
+    return url.toString();
+  }
+
+  function renderDashboard(data, registrations) {
+    if (!data) { dashboard.innerHTML = "<p>Veranstaltung nicht gefunden.</p>"; return; }
+    const event = data.event;
+    const dayCount = data.days.length;
+    const shiftCount = data.days.reduce((sum,day) => sum + day.shifts.length,0);
+    const registrationCount = registrations.length;
+    const capacity = data.days.reduce((sum,day) =>
+      sum + day.shifts.reduce((shiftSum,shift) => shiftSum + shift.capacity,0),0);
+    dashboard.innerHTML = `
+      <section class="admin-section">
+        <h1>${window.AppUtils.escapeHtml(event.name)}</h1>
+        <p>${window.AppUtils.escapeHtml(event.description)}</p>
+        <p><strong>Veranstaltungstage:</strong> ${dayCount} · <strong>Schichten:</strong> ${shiftCount} ·
+        <strong>Anmeldungen:</strong> ${registrationCount} · <strong>Freie Plätze:</strong> ${Math.max(0,capacity-registrationCount)}</p>
+        <div class="button-row">
+          <button type="button" id="edit-event">Veranstaltung bearbeiten</button>
+          <button type="button" id="export-csv">CSV exportieren</button>
+          <a class="button" target="_blank" href="${window.AppUtils.escapeHtml(publicUrl(event))}">Öffentliche Seite</a>
+        </div>
+        <p><label>Ziel-URL<input readonly value="${window.AppUtils.escapeHtml(publicUrl(event))}"></label></p>
+        <div id="qr-code" aria-label="QR-Code zur öffentlichen Veranstaltung"></div>
+        <button type="button" id="download-qr">QR-Code als PNG herunterladen</button>
+      </section>
+      <section class="admin-section">
+        <h2>Anmeldungen</h2>
+        ${registrations.length ? `<table><thead><tr><th>Helfer</th><th>Datum</th><th>Schicht</th><th>Aktion</th></tr></thead><tbody>
+          ${registrations.map(row => `<tr>
+            <td>${window.AppUtils.escapeHtml(row.first_name)} ${window.AppUtils.escapeHtml(row.last_name)}</td>
+            <td>${window.AppUtils.formatDate(row.date)}</td>
+            <td>${window.AppUtils.escapeHtml(row.shift_name)}</td>
+            <td><button type="button" class="delete-registration" data-id="${row.id}">Löschen</button></td>
+          </tr>`).join("")}</tbody></table>` : "<p>Keine Anmeldungen vorhanden.</p>"}
+      </section>
+      <section class="admin-section">
+        <h2>Veranstaltungstage und Schichten</h2>
+        ${data.days.map(day => `
+          <article>
+            <h3>${window.AppUtils.formatDate(day.date)}${day.label ? ` – ${window.AppUtils.escapeHtml(day.label)}` : ""}</h3>
+            ${day.shifts.map(shift => `<p>${window.AppUtils.escapeHtml(shift.name)} ·
+              ${window.AppUtils.formatTime(shift.start_time)}–${window.AppUtils.formatTime(shift.end_time)} ·
+              ${shift.count}/${shift.capacity}
+              <button type="button" class="delete-shift" data-id="${shift.id}" ${shift.count ? "disabled" : ""}>Schicht löschen</button></p>`).join("")}
+            <div class="button-row">
+              <button type="button" class="add-shift" data-day-id="${day.id}">Schicht hinzufügen</button>
+              <button type="button" class="generate-shifts" data-day-id="${day.id}">Schichten automatisch erzeugen</button>
+            </div>
+          </article>
+        `).join("")}
+        <button type="button" id="add-day">Veranstaltungstag hinzufügen</button>
+      </section>`;
+
+    document.querySelector("#edit-event").addEventListener("click", openEventEditor);
+    if (window.QRCode) {
+      const targetUrl = publicUrl(event);
+      QRCode.toCanvas(document.createElement("canvas"), targetUrl, { width: 320, margin: 2 }, (error, canvas) => {
+        if (!error) {
+          document.querySelector("#qr-code").appendChild(canvas);
+          document.querySelector("#download-qr").addEventListener("click", () => {
+            const link = document.createElement("a");
+            link.download = `qr-${event.slug}.png`;
+            link.href = canvas.toDataURL("image/png");
+            link.click();
+          });
+        }
+      });
+    }
+    document.querySelector("#export-csv").addEventListener("click", () => exportCsv(registrations, event));
+    document.querySelector("#add-day").addEventListener("click", async () => {
+      const date = prompt("Datum (JJJJ-MM-TT)");
+      if (!date) return;
+      const label = prompt("Optionales Tageslabel") || "";
+      try {
+        await rpc("admin_upsert_day",{p_id:null,p_event_id:event.id,p_date:date,p_label:label,p_sort_order:dayCount});
+        await loadEvent(event.id);
+      } catch (error) { showError(error); }
+    });
+    dashboard.querySelectorAll(".delete-registration").forEach(button => button.addEventListener("click", async () => {
+      if (!confirm("Anmeldung wirklich löschen?")) return;
+      try { await rpc("admin_delete_registration",{p_id:button.dataset.id}); await loadEvent(event.id); }
+      catch (error) { showError(error); }
+    }));
+    dashboard.querySelectorAll(".delete-shift").forEach(button => button.addEventListener("click", async () => {
+      if (!confirm("Schicht wirklich löschen?")) return;
+      try { await rpc("admin_soft_delete_shift",{p_id:button.dataset.id}); await loadEvent(event.id); }
+      catch (error) { showError(error); }
+    }));
+    dashboard.querySelectorAll(".add-shift").forEach(button => button.addEventListener("click", async () => {
+      const name = prompt("Schichtname");
+      if (!name) return;
+      const start = prompt("Beginn (HH:MM)");
+      const end = prompt("Ende (HH:MM)");
+      const capacity = Number(prompt("Kapazität", "4"));
+      if (!start || !end || !Number.isInteger(capacity)) return;
+      try {
+        await rpc("admin_upsert_shift",{p_id:null,p_day_id:button.dataset.dayId,p_name:name,
+          p_start:start,p_end:end,p_capacity:capacity,p_active:true,p_registration_open:true,p_sort_order:0});
+        await loadEvent(event.id);
+      } catch (error) { showError(error); }
+    }));
+    dashboard.querySelectorAll(".generate-shifts").forEach(button => button.addEventListener("click", async () => {
+      const start = prompt("Beginn der ersten Schicht (HH:MM)");
+      const end = prompt("Ende der letzten Schicht (HH:MM)");
+      const duration = Number(prompt("Dauer einer Schicht in Minuten"));
+      const pause = Number(prompt("Pause in Minuten", "0"));
+      const capacity = Number(prompt("Helfer pro Schicht", "4"));
+      const namePrefix = prompt("Namensschema", "Schicht");
+      if (!start || !end || !duration || pause < 0 || !capacity || !namePrefix) return;
+      try {
+        let cursor = toMinutes(start);
+        const finalMinute = toMinutes(end);
+        let index = 1;
+        while (cursor + duration <= finalMinute) {
+          const shiftEnd = cursor + duration;
+          await rpc("admin_upsert_shift",{p_id:null,p_day_id:button.dataset.dayId,
+            p_name:`${namePrefix} ${index}`,p_start:toTime(cursor),p_end:toTime(shiftEnd),
+            p_capacity:capacity,p_active:true,p_registration_open:true,p_sort_order:index-1});
+          cursor = shiftEnd + pause;
+          index++;
+        }
+        await loadEvent(event.id);
+      } catch (error) { showError(error); }
+    }));
+  }
+
+  function toMinutes(time) {
+    const [hours,minutes] = time.split(":").map(Number);
+    return hours * 60 + minutes;
+  }
+  function toTime(minutes) {
+    return `${String(Math.floor(minutes/60)).padStart(2,"0")}:${String(minutes%60).padStart(2,"0")}`;
+  }
+
+  function openEventEditor() {
+    const event = events.find(item => item.id === selectedEvent);
+    const form = document.querySelector("#event-form");
+    form.elements.id.value = event.id;
+    form.elements.name.value = event.name;
+    form.elements.slug.value = event.slug;
+    form.elements.description.value = event.description || "";
+    form.elements.status.value = event.status;
+    form.elements.active.checked = event.active;
+    form.elements.registration_open.checked = event.registration_open;
+    document.querySelector("#event-dialog").showModal();
+  }
+
+  document.querySelector("#new-event").addEventListener("click", () => {
+    document.querySelector("#event-form").reset();
+    document.querySelector("#event-form").elements.id.value = "";
+    document.querySelector("#event-dialog").showModal();
+  });
+  document.querySelector("#event-close").addEventListener("click", () => document.querySelector("#event-dialog").close());
+  document.querySelector("#event-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    try {
+      const id = await rpc("admin_upsert_event",{
+        p_id: form.get("id") || null,
+        p_name: form.get("name"),
+        p_slug: form.get("slug"),
+        p_description: form.get("description"),
+        p_status: form.get("status"),
+        p_active: form.has("active"),
+        p_registration_open: form.has("registration_open")
+      });
+      document.querySelector("#event-dialog").close();
+      await loadEvents();
+      await loadEvent(id);
+    } catch (error) { showError(error); }
+  });
+
+  eventList.addEventListener("click", event => {
+    const button = event.target.closest("[data-event-id]");
+    if (button) loadEvent(button.dataset.eventId);
+  });
+
+  function excelSafe(value) {
+    let text = String(value ?? "");
+    if (/^[=+\-@]/.test(text)) text = "'" + text;
+    return `"${text.replace(/"/g,'""')}"`;
+  }
+  function exportCsv(registrations, event) {
+    const rows = [["Veranstaltung","Datum","Schicht","Beginn","Ende","Vorname","Nachname","Anmeldedatum"]];
+    registrations.forEach(row => rows.push([
+      event.name,row.date,row.shift_name,row.start_time,row.end_time,row.first_name,row.last_name,row.created_at
+    ]));
+    const csv = "\ufeff" + rows.map(row => row.map(excelSafe).join(";")).join("\r\n");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+    link.download = `anmeldungen-${event.slug}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+
+  await loadEvents();
+})();

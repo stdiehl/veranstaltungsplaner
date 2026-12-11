@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Administration – Anmeldung</title>
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <main class="container narrow">
+    <form id="login-form" class="panel">
+      <h1>Administrator-Anmeldung</h1>
+      <label>E-Mail-Adresse
+        <input type="email" name="email" required autocomplete="username">
+      </label>
+      <label>Passwort
+        <input type="password" name="password" required autocomplete="current-password">
+      </label>
+      <button class="primary" type="submit">Anmelden</button>
+      <p id="login-status" role="alert"></p>
+    </form>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.1"></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/supabase.js"></script>
+  <script src="./js/utils.js"></script>
+  <script src="./js/auth.js"></script>
+</body>
+</html>
