@@ -37,6 +37,37 @@
       <button class="primary" type="submit">Speichern</button>
     </form>
   </dialog>
+  <dialog id="day-dialog">
+    <form id="day-form" class="panel">
+      <button class="dialog-close" type="button" id="day-close" aria-label="Schließen">×</button>
+      <h2>Veranstaltungstag bearbeiten</h2>
+      <input type="hidden" name="day_id">
+      <label>Datum<input type="date" name="date" required></label>
+      <label>Bezeichnung<input name="label" maxlength="160"></label>
+      <label>Sortierreihenfolge<input type="number" name="sort_order" min="0" step="1" required></label>
+      <p>Eine Datumsänderung gilt auch für alle zugehörigen Schichten und Spendenangebote. Bestehende Zusagen bleiben erhalten.</p>
+      <p id="day-error" role="alert"></p>
+      <button class="primary" type="submit">Speichern</button>
+    </form>
+  </dialog>
+  <dialog id="shift-dialog">
+    <form id="shift-form" class="panel">
+      <button class="dialog-close" type="button" id="shift-close" aria-label="Schließen">×</button>
+      <h2>Schicht bearbeiten</h2>
+      <input type="hidden" name="shift_id">
+      <label>Veranstaltungstag<select name="event_day_id" required></select></label>
+      <label>Schichtname<input name="name" maxlength="160" required></label>
+      <label>Beginn<input type="time" name="start_time" required></label>
+      <label>Ende<input type="time" name="end_time" required></label>
+      <label>Benötigte Helfer<input type="number" name="capacity" min="1" step="1" required></label>
+      <label>Sortierreihenfolge<input type="number" name="sort_order" min="0" step="1" required></label>
+      <label><input type="checkbox" name="active"> Aktiv</label>
+      <label><input type="checkbox" name="registration_open"> Anmeldungen geöffnet</label>
+      <p>Bestehende Anmeldungen und Abmeldelinks bleiben erhalten. Helfer werden nicht automatisch über Änderungen informiert.</p>
+      <p id="shift-error" role="alert"></p>
+      <button class="primary" type="submit">Speichern</button>
+    </form>
+  </dialog>
   <dialog id="donation-dialog">
     <form id="donation-form" class="panel">
       <button class="dialog-close" type="button" id="donation-close" aria-label="Schließen">×</button>

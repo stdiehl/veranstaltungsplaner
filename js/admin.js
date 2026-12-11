@@ -47,7 +47,8 @@
       const data = await rpc("admin_get_event_details", { p_event_id:id });
       const registrations = await rpc("admin_list_registrations", { p_event_id:id });
       const donations = await rpc("admin_list_donations", { p_event_id:id });
-      renderDashboard(data, registrations, donations);
+      if (data) data.days = window.AppUtils.earliestDateFirst(data.days);
+      renderDashboard(data, registrations, window.AppUtils.earliestDateFirst(donations));
       status.hidden = true;
     } catch (error) { showError(error); }
   }
@@ -100,9 +101,11 @@
         ${data.days.map(day => `
           <article>
             <h3>${window.AppUtils.formatDate(day.date)}${day.label ? ` – ${window.AppUtils.escapeHtml(day.label)}` : ""}</h3>
+            <button type="button" class="edit-day" data-id="${day.id}">Tag bearbeiten</button>
             ${day.shifts.map(shift => `<p>${window.AppUtils.escapeHtml(shift.name)} ·
               ${window.AppUtils.formatTime(shift.start_time)}–${window.AppUtils.formatTime(shift.end_time)} ·
               ${shift.count}/${shift.capacity}
+              <button type="button" class="edit-shift" data-id="${shift.id}">Schicht bearbeiten</button>
               <button type="button" class="delete-shift" data-id="${shift.id}" ${shift.count ? "disabled" : ""}>Schicht löschen</button></p>`).join("")}
             <div class="button-row">
               <button type="button" class="add-shift" data-day-id="${day.id}">Schicht hinzufügen</button>
@@ -135,6 +138,93 @@
               </tr>`).join("")}</tbody></table>` : "<p>Noch keine Spendenzusagen.</p>"}
           </article>`).join("") : "<p>Noch keine Spendenangebote. Lege zunächst einen Veranstaltungstag an und füge dort ein Spendenangebot hinzu.</p>"}
       </section>`;
+
+    const dayDialog = document.querySelector("#day-dialog");
+    const dayForm = document.querySelector("#day-form");
+    const dayError = document.querySelector("#day-error");
+    document.querySelector("#day-close").onclick = () => dayDialog.close();
+    dashboard.querySelectorAll(".edit-day").forEach(button => button.addEventListener("click", () => {
+      const day = data.days.find(item => item.id === button.dataset.id);
+      dayForm.elements.day_id.value = day.id;
+      dayForm.elements.date.value = day.date;
+      dayForm.elements.label.value = day.label || "";
+      dayForm.elements.sort_order.value = day.sort_order;
+      dayError.textContent = "";
+      dayDialog.showModal();
+    }));
+    dayForm.onsubmit = async submitEvent => {
+      submitEvent.preventDefault();
+      const button = dayForm.querySelector("[type=submit]");
+      button.disabled = true;
+      dayError.textContent = "";
+      try {
+        await rpc("admin_upsert_day", {
+          p_id: dayForm.elements.day_id.value,
+          p_event_id: event.id,
+          p_date: dayForm.elements.date.value,
+          p_label: dayForm.elements.label.value.trim(),
+          p_sort_order: Number(dayForm.elements.sort_order.value)
+        });
+        dayDialog.close();
+        await loadEvent(event.id);
+      } catch (error) {
+        dayError.textContent = window.AppUtils.errorText(window.AppUtils.errorCode(error));
+      } finally {
+        button.disabled = false;
+      }
+    };
+
+    const shiftDialog = document.querySelector("#shift-dialog");
+    const shiftForm = document.querySelector("#shift-form");
+    const shiftError = document.querySelector("#shift-error");
+    document.querySelector("#shift-close").onclick = () => shiftDialog.close();
+    dashboard.querySelectorAll(".edit-shift").forEach(button => button.addEventListener("click", () => {
+      const day = data.days.find(item => item.shifts.some(shift => shift.id === button.dataset.id));
+      const shift = day.shifts.find(item => item.id === button.dataset.id);
+      shiftForm.elements.shift_id.value = shift.id;
+      shiftForm.elements.event_day_id.innerHTML = data.days.map(item =>
+        `<option value="${item.id}">${window.AppUtils.formatDate(item.date)}${item.label ? ` – ${window.AppUtils.escapeHtml(item.label)}` : ""}</option>`
+      ).join("");
+      shiftForm.elements.event_day_id.value = day.id;
+      shiftForm.elements.name.value = shift.name;
+      shiftForm.elements.start_time.value = shift.start_time.slice(0,5);
+      shiftForm.elements.end_time.value = shift.end_time.slice(0,5);
+      shiftForm.elements.capacity.value = shift.capacity;
+      shiftForm.elements.sort_order.value = shift.sort_order;
+      shiftForm.elements.active.checked = shift.active;
+      shiftForm.elements.registration_open.checked = shift.registration_open;
+      shiftError.textContent = "";
+      shiftDialog.showModal();
+    }));
+    shiftForm.onsubmit = async submitEvent => {
+      submitEvent.preventDefault();
+      shiftError.textContent = "";
+      if (shiftForm.elements.end_time.value <= shiftForm.elements.start_time.value) {
+        shiftError.textContent = "Das Schichtende muss nach dem Beginn liegen.";
+        return;
+      }
+      const button = shiftForm.querySelector("[type=submit]");
+      button.disabled = true;
+      try {
+        await rpc("admin_upsert_shift", {
+          p_id: shiftForm.elements.shift_id.value,
+          p_day_id: shiftForm.elements.event_day_id.value,
+          p_name: shiftForm.elements.name.value.trim(),
+          p_start: shiftForm.elements.start_time.value,
+          p_end: shiftForm.elements.end_time.value,
+          p_capacity: Number(shiftForm.elements.capacity.value),
+          p_active: shiftForm.elements.active.checked,
+          p_registration_open: shiftForm.elements.registration_open.checked,
+          p_sort_order: Number(shiftForm.elements.sort_order.value)
+        });
+        shiftDialog.close();
+        await loadEvent(event.id);
+      } catch (error) {
+        shiftError.textContent = window.AppUtils.errorText(window.AppUtils.errorCode(error));
+      } finally {
+        button.disabled = false;
+      }
+    };
 
     const donationDialog = document.querySelector("#donation-dialog");
     const donationForm = document.querySelector("#donation-form");

@@ -41,6 +41,7 @@
     if (eventResult.error) throw eventResult.error;
     if (donationResult.error) throw donationResult.error;
     eventData = eventResult.data;
+    eventData.days = window.AppUtils.earliestDateFirst(eventData.days);
     donations = donationResult.data;
   }
 

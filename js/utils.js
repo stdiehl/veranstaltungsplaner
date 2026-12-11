@@ -13,6 +13,9 @@ window.AppUtils = {
     if (!value) return "";
     return String(value).slice(0,5);
   },
+  earliestDateFirst(items) {
+    return [...items].sort((a, b) => a.date.localeCompare(b.date));
+  },
   createToken() {
     const bytes = crypto.getRandomValues(new Uint8Array(32));
     return btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -44,7 +47,8 @@ window.AppUtils = {
       DONATION_NOT_FOUND: "Dieses Spendenangebot ist nicht mehr verfügbar.",
       DONATION_FULL: "Für dieses Angebot sind inzwischen alle benötigten Spenden zugesagt.",
       DONATION_HAS_PLEDGES: "Dieses Angebot hat bereits Spendenzusagen. Entferne diese zuerst oder schließe das Angebot.",
-      CAPACITY_BELOW_REGISTRATIONS: "Die benötigte Anzahl darf nicht kleiner als die Anzahl bestehender Zusagen sein.",
+      CAPACITY_BELOW_REGISTRATIONS: "Die benötigte Anzahl darf nicht kleiner als die Anzahl bestehender Anmeldungen oder Zusagen sein.",
+      DAY_DATE_EXISTS: "Für diese Veranstaltung gibt es bereits einen Tag mit diesem Datum.",
       MIGRATION_REQUIRED: "Eine Datenbankfunktion fehlt. Bitte wende die neuen Supabase-Migrationen an.",
       NOT_FOUND: "Der Eintrag wurde nicht gefunden.",
       UNEXPECTED: "Es ist ein unerwarteter Fehler aufgetreten."

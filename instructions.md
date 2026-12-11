@@ -186,7 +186,7 @@ Die URL-Kennung (`slug`) muss eindeutig sein.
 
 ## 4.2 Darstellung der Veranstaltungstage
 
-Die Veranstaltungstage werden chronologisch sortiert.
+Die Veranstaltungstage werden nach Datum aufsteigend sortiert (frühestes Datum ganz oben).
 
 Jeder Tag enthält eine Liste seiner Schichten.
 
@@ -479,7 +479,8 @@ Beispiele:
 - Samstag, 12.12.2026
 - Sonntag, 13.12.2026
 
-Veranstaltungstage müssen chronologisch dargestellt werden.
+Veranstaltungstage müssen öffentlich und in der Administration nach Datum aufsteigend dargestellt werden.
+Die Datumssortierung hat Vorrang vor einer manuellen Sortierreihenfolge.
 
 ## 6.5 Schichten verwalten
 

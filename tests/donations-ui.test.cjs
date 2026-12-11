@@ -34,6 +34,110 @@ async function waitFor(predicate) {
   assert.fail("UI update timed out");
 }
 
+test("day and shift editors prefill values, submit changes and show validation conflicts", async () => {
+  const calls = [];
+  const shift = {id:"shift",name:"Verkauf",start_time:"09:00:00",end_time:"10:00:00",
+    capacity:3,count:2,active:true,registration_open:true,sort_order:2};
+  let conflict = false;
+  const dom = page("admin.html","https://example.test/admin.html",async (name,params) => {
+    calls.push({name,params});
+    return {data:name==="admin_list_events"?[event]:name==="admin_get_event_details"?
+      {event,days:[{...day,label:"Samstag",sort_order:1,shifts:[shift]}]}:
+      name==="admin_list_registrations" || name==="admin_list_donations"?[]:"id",
+      error:conflict?{message:name==="admin_upsert_day"?"DAY_DATE_EXISTS":"CAPACITY_BELOW_REGISTRATIONS"}:null};
+  });
+  try {
+    const w=dom.window;
+    await w.eval(readFileSync(join(root,"js","admin.js"),"utf8"));
+    w.document.querySelector(".edit-day").click();
+    const dayForm=w.document.querySelector("#day-form");
+    assert.equal(dayForm.elements.date.value,"2026-12-12");
+    assert.equal(dayForm.elements.label.value,"Samstag");
+    dayForm.elements.date.value="2026-12-13";
+    dayForm.elements.label.value="Sonntag";
+    dayForm.dispatchEvent(new w.Event("submit",{cancelable:true}));
+    await waitFor(()=>!w.document.querySelector("#day-dialog").open);
+    assert.equal(calls.find(call=>call.name==="admin_upsert_day").params.p_id,"day");
+    assert.equal(calls.find(call=>call.name==="admin_upsert_day").params.p_date,"2026-12-13");
+    await waitFor(()=>w.document.querySelector(".edit-shift"));
+    w.document.querySelector(".edit-shift").click();
+    const form=w.document.querySelector("#shift-form");
+    assert.equal(form.elements.name.value,"Verkauf");
+    assert.equal(form.elements.start_time.value,"09:00");
+    assert.equal(form.elements.capacity.value,"3");
+    form.elements.name.value="Verkauf neu";
+    form.elements.active.checked=false;
+    form.elements.registration_open.checked=false;
+    form.elements.end_time.value="08:00";
+    form.dispatchEvent(new w.Event("submit",{cancelable:true}));
+    assert.match(w.document.querySelector("#shift-error").textContent,/nach dem Beginn/);
+    assert.equal(calls.some(call=>call.name==="admin_upsert_shift"),false);
+    form.elements.end_time.value="11:00";
+    form.dispatchEvent(new w.Event("submit",{cancelable:true}));
+    await waitFor(()=>!w.document.querySelector("#shift-dialog").open);
+    const saved=calls.find(call=>call.name==="admin_upsert_shift").params;
+    assert.equal(saved.p_id,"shift");
+    assert.equal(saved.p_name,"Verkauf neu");
+    assert.equal(saved.p_active,false);
+    assert.equal(saved.p_registration_open,false);
+    await waitFor(()=>w.document.querySelector(".edit-shift"));
+    w.document.querySelector(".edit-shift").click();
+    conflict=true;
+    form.elements.capacity.value="1";
+    form.dispatchEvent(new w.Event("submit",{cancelable:true}));
+    await waitFor(()=>w.document.querySelector("#shift-error").textContent);
+    assert.match(w.document.querySelector("#shift-error").textContent,/nicht kleiner/);
+    assert.equal(w.document.querySelector("#shift-dialog").open,true);
+    w.document.querySelector("#shift-close").click();
+    w.document.querySelector(".edit-day").click();
+    dayForm.dispatchEvent(new w.Event("submit",{cancelable:true}));
+    await waitFor(()=>w.document.querySelector("#day-error").textContent);
+    assert.match(w.document.querySelector("#day-error").textContent,/bereits einen Tag/);
+  } finally {dom.window.close();}
+});
+
+test("days, day selectors and donations show earliest date first, including after date edits", async () => {
+  const days = [
+    {...day,id:"old",date:"2026-01-02",label:"Alter Tag",sort_order:0},
+    {...day,id:"new",date:"2027-01-01",label:"Neuer Tag",sort_order:99},
+    {...day,id:"middle",date:"2026-12-31",label:"Mittlerer Tag",sort_order:1}
+  ];
+  const offers = days.map(item => ({...donation,id:item.id,event_day_id:item.id,date:item.date,name:item.label}));
+  const rpc = async (name,params) => {
+    if (name==="admin_upsert_day") {
+      days.find(item=>item.id===params.p_id).date=params.p_date;
+      return {data:params.p_id,error:null};
+    }
+    return {data:name==="admin_list_events"?[event]:
+      name==="get_public_event" || name==="admin_get_event_details"?{event,days:structuredClone(days)}:
+      name==="admin_list_donations"?offers:name==="get_public_donations"?[]:[],error:null};
+  };
+  const publicPage=page("index.html","https://example.test/?event=markt",rpc);
+  const adminPage=page("admin.html","https://example.test/admin.html",rpc);
+  try {
+    const w=publicPage.window;
+    await w.eval(readFileSync(join(root,"js","app.js"),"utf8"));
+    const headings=[...w.document.querySelectorAll(".day h2")].map(node=>node.textContent);
+    assert.match(headings[0],/Alter Tag/);
+    assert.match(headings[1],/Mittlerer Tag/);
+    assert.match(headings[2],/Neuer Tag/);
+    const a=adminPage.window;
+    await a.eval(readFileSync(join(root,"js","admin.js"),"utf8"));
+    assert.deepEqual([...a.document.querySelectorAll(".edit-day")].map(node=>node.dataset.id),["old","middle","new"]);
+    a.document.querySelector(".add-donation").click();
+    assert.deepEqual([...a.document.querySelector("#donation-form").elements.event_day_id.options].map(option=>option.value),
+      ["old","middle","new"]);
+    a.document.querySelector("#donation-close").click();
+    assert.deepEqual([...a.document.querySelectorAll(".edit-donation")].map(node=>node.dataset.id),["old","middle","new"]);
+    a.document.querySelector('.edit-day[data-id="old"]').click();
+    const form=a.document.querySelector("#day-form");
+    form.elements.date.value="2028-01-01";
+    form.dispatchEvent(new a.Event("submit",{cancelable:true}));
+    await waitFor(()=>a.document.querySelector(".edit-day").dataset.id==="middle");
+    assert.deepEqual([...a.document.querySelectorAll(".edit-day")].map(node=>node.dataset.id),["middle","new","old"]);
+  } finally {publicPage.window.close();adminPage.window.close();}
+});
+
 test("public donations are displayed, names escaped, and each pledge gets a donation-specific link", async () => {
   const calls = [];
   const dom = page("index.html","https://example.test/?event=markt",async (name,params) => {

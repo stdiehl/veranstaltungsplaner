@@ -21,7 +21,8 @@ before(async () => {
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   `);
   for (const name of [
-    "20261211084500_initial_schema.sql", "20261211095000_delete_event.sql", "20261211124500_donations.sql"
+    "20261211084500_initial_schema.sql", "20261211095000_delete_event.sql", "20261211124500_donations.sql",
+    "20261211142000_edit_days_shifts.sql"
   ]) {
     const sql = readFileSync(join(__dirname, "..", "supabase", "migrations", name), "utf8");
     // PGlite provides gen_random_uuid() in core, without the pgcrypto extension.
@@ -59,6 +60,38 @@ test("one item per pledge, multiple cakes by the same person, no overbooking or 
   assert.equal(rows[0].data[0].capacity,2);
   assert.deepEqual(rows[0].data[0].donors.map(donor => donor.item_description).sort(),["Apfelkuchen","Kirschkuchen"]);
   assert.equal(JSON.stringify(rows[0].data).includes("cancel_token_hash"),false);
+});
+
+test("editing days updates related dates and rejects duplicate dates without losing pledges", async () => {
+  await pledge("Apfelkuchen",hash("a"));
+  await db.query("select public.admin_upsert_day($1,$2,'2026-12-13','Sonntag',2)",[day,event]);
+  assert.equal((await db.query("select public.get_donation_cancellation_details($1) as data",[hash("a")])).rows[0].data.date,"2026-12-13");
+  await db.query("select public.admin_upsert_day(null,$1,'2026-12-14','Montag',3)",[event]);
+  await failure("select public.admin_upsert_day($1,$2,'2026-12-14','Sonntag',2)",[day,event],/DAY_DATE_EXISTS/);
+  assert.equal((await db.query("select public.get_donation_cancellation_details($1) as data",[hash("a")])).rows[0].data.date,"2026-12-13");
+  await db.query("select set_config('request.jwt.claim.sub','',true)");
+  await failure("select public.admin_upsert_day($1,$2,'2026-12-15','',0)",[day,event],/UNAUTHORIZED/);
+});
+
+test("editing shifts preserves registrations, moves days, enforces capacity, validates times and permissions", async () => {
+  const { rows } = await db.query(
+    "select public.admin_upsert_shift(null,$1,'Verkauf','09:00','10:00',2,true,true,0) as id",[day]);
+  const shift = rows[0].id;
+  await db.query("select public.register_for_shift($1,'Anna','Test',$2)",[shift,hash("e")]);
+  await db.query("select public.register_for_shift($1,'Max','Test',$2)",[shift,hash("f")]);
+  const update = "select public.admin_upsert_shift($1,$2,'Verkauf neu',$3,$4,$5,false,false,4)";
+  await failure(update,[shift,day,"10:00","11:00",1],/CAPACITY_BELOW_REGISTRATIONS/);
+  await failure(update,[shift,day,"11:00","10:00",2],/INVALID_INPUT/);
+  const target = (await db.query("select public.admin_upsert_day(null,$1,'2026-12-13','Sonntag',1) as id",[event])).rows[0].id;
+  await db.query(update,[shift,target,"10:00","11:00",2]);
+  const details = (await db.query("select public.get_cancellation_details($1) as data",[hash("e")])).rows[0].data;
+  assert.equal(details.shift_name,"Verkauf neu");
+  assert.equal(details.date,"2026-12-13");
+  assert.equal(details.start_time,"10:00:00");
+  assert.equal((await db.query("select count(*)::int as count from public.registrations")).rows[0].count,2);
+  await failure("select public.register_for_shift($1,'Neu','Test',$2)",[shift,hash("d")],/REGISTRATION_CLOSED/);
+  await db.query("select set_config('request.jwt.claim.sub','',true)");
+  await failure(update,[shift,target,"10:00","11:00",2],/UNAUTHORIZED/);
 });
 
 test("cancellation is read-only until confirmed, frees exactly one place, and works after event deletion", async () => {

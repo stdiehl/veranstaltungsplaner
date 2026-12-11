@@ -34,6 +34,24 @@ Die Migration [`20261211124500_donations.sql`](supabase/migrations/2026121112450
 ergänzt die Spendenliste. Bei einem bestehenden Projekt den vollständigen Inhalt dieser neuen Datei
 im Supabase SQL Editor ausführen, bevor die neue Frontend-Version veröffentlicht wird.
 
+## Veranstaltungstage und Schichten bearbeiten
+
+In der Administration bei einem Tag **Tag bearbeiten** oder bei einer Schicht **Schicht bearbeiten**
+wählen. Datum und Bezeichnung eines Tages sowie Name, Zeiten, Kapazität, Sortierung und Freigaben
+einer Schicht können geändert werden. Schichten können auf einen anderen Tag derselben Veranstaltung
+verschoben werden. Bestehende Anmeldungen und Abmeldelinks bleiben erhalten.
+Tage und Tagesauswahllisten werden nach Datum aufsteigend angezeigt (frühestes Datum oben).
+Nach einer Datumsänderung wird automatisch neu sortiert; die Datumssortierung hat Vorrang vor der Sortierreihenfolge.
+Auch die Spendenliste in der Administration zeigt das früheste Datum zuerst; Schichten innerhalb eines Tages
+bleiben nach Beginn aufsteigend geordnet.
+Eine Datumsänderung eines Tages gilt auch für dessen Spendenangebote; Helfer und Spender werden
+nicht automatisch benachrichtigt.
+
+Vor der Veröffentlichung dieser Funktion die neue Migration
+[`20261211142000_edit_days_shifts.sql`](supabase/migrations/20261211142000_edit_days_shifts.sql)
+im Supabase SQL Editor ausführen. Sie verhindert unter anderem Kapazitätsreduzierungen unter die
+bestehende Belegung auch bei gleichzeitigen Anmeldungen.
+
 ## Spendenliste
 
 In der Administration unter einem Veranstaltungstag **Spendenangebot hinzufügen** wählen.
